@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import App from './App'
+import App from '@/App'
 
 function renderAt(path: string) {
   const queryClient = new QueryClient({

@@ -15,7 +15,7 @@ import {
   positionPnL,
   usePortfolio,
   type Position,
-} from './portfolio'
+} from '@/store/portfolio'
 
 function resetStore() {
   usePortfolio.setState({

@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -48,6 +49,9 @@ export default function PortfolioDrawer() {
           <SheetTitle className="text-base font-semibold text-neutral-900">
             Portfolio
           </SheetTitle>
+          <SheetDescription className="sr-only">
+            Your tracked positions with live market value and P&amp;L.
+          </SheetDescription>
         </SheetHeader>
 
         <div className="flex flex-1 flex-col overflow-hidden">

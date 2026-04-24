@@ -432,7 +432,37 @@ api/
 
 ---
 
-## 11. Commit strategy
+## 11. Tests
+
+Vitest + React Testing Library, jsdom env. Run with `npm test` (CI mode) or `npm run test:watch` (local).
+
+Strategy: **pure logic gets unit tests; React components are tested at the seam where state decisions happen — URL ↔ component, store ↔ component, query hook ↔ component**. Mock the query layer (`vi.mock('@/lib/queries', …)`) rather than the network, so tests don't depend on fetch behavior.
+
+All tests live under `tests/` at the repo root (flat — no subfolders). Tests import source via the `@` alias; the Vercel edge function is the one exception, imported as `../api/massive`.
+
+| Phase | File | What we assert |
+|---|---|---|
+| 1 | `tests/App.test.tsx` | App mounts with providers; both routes render; sonner Toaster is present |
+| 2 | `tests/massive.test.ts` | Non-GET → 405; missing env → 500; `/api/massive` prefix strip; client `apikey` dropped; `Authorization: Bearer` set; snapshot cache-control vs. no-store; upstream status propagates |
+| 3 | `tests/api.test.ts`, `tests/format.test.ts` | `massiveFetch` URL shape + error behavior (incl. non-JSON error bodies); `Intl` formatter shapes |
+| 4 | `tests/portfolio.test.ts` | Add / edit / remove; **weighted-average cost basis on re-add**; drawer + add-form UI slices; `persist` writes positions and strips transient state; `positionPnL` + `portfolioPnL` math incl. partial-price edge case |
+| 5 | `tests/Workbench.test.tsx` | `?selected` drives the detail panel; empty state without it; **SearchBar debounces typed input into `?q`** |
+| 6 | `tests/TickerList.test.tsx` | All four states (loading skeleton, empty copy, 429 error + retry, rendered rows); selection click writes `?selected` |
+| 7 | `tests/TickerDetail.test.tsx` | Empty state with no ticker; header + stats grid render with data; "Add to portfolio" primes the store |
+| 8 | `tests/PortfolioDrawer.test.tsx` | Hidden when closed; empty-portfolio copy; row per holding; total market value math; remove-row removes from the store |
+
+Setup and polyfills live in `tests/setup.ts` — wired in via `vite.config.ts`.
+
+**Rules:**
+- Don't assert exact Intl-formatted glyphs (`$`, commas, non-breaking spaces vary across Node ICU builds). Match on shape: presence of `$`, `%`, `B`/`M` suffixes, `+`/`-` signs.
+- Mock `@/lib/queries`, not `fetch`. The component contract is "state object in, render out" — the network is the API layer's concern.
+- Reset the Zustand store in `beforeEach` (`usePortfolio.setState(...)`) — it's a module-level singleton and state leaks between tests.
+- Use `fireEvent` over `userEvent` when testing debounced/timer behavior; userEvent + fake timers together is a known footgun.
+- jsdom's `localStorage` is stubbed out by `tests/setup.ts` (in-memory impl) because the bundled jsdom ships a broken one.
+
+---
+
+## 12. Commit strategy
 
 Spec says "we may look at commit history." Commit behavior matters.
 
@@ -443,7 +473,7 @@ Spec says "we may look at commit history." Commit behavior matters.
 
 ---
 
-## 12. Build order (time-boxed)
+## 13. Build order (time-boxed)
 
 | Phase | Time | Deliverable |
 |---|---|---|
@@ -461,14 +491,14 @@ Spec says "we may look at commit history." Commit behavior matters.
 | 11. Deploy + README | 20 min | Vercel deploy, README with decisions/tradeoffs/cuts |
 | **Total** | **~4 hours** | |
 
-If you fall behind, cut from the bottom of section 14 first.
+If you fall behind, cut from the bottom of section 15 first.
 
 ---
 
-## 13. What to build vs. what NOT to build
+## 14. What to build vs. what NOT to build
 
 ### Build these (core)
-- Everything in section 12, phases 1–11
+- Everything in section 13, phases 1–11
 - All empty/loading/error states for all data boundaries
 - URL-driven search and selected ticker
 - Portfolio persistence across reload
@@ -497,7 +527,7 @@ If you catch yourself building something on this list, stop.
 
 ---
 
-## 14. Cut list 
+## 15. Cut list 
 
 1. Sparkline chart on detail view
 2. Sector filter chips on list
@@ -516,7 +546,7 @@ Never cut:
 
 ---
 
-## 15. Prompting this file
+## 16. Prompting this file
 
 When starting a new Claude Code / Cursor session in this repo:
 

@@ -11,7 +11,7 @@
 //   6. Upstream status propagates to the client
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import handler from './massive'
+import handler from '../api/massive'
 
 function makeRequest(url: string, init?: RequestInit): Request {
   return new Request(url, init)
@@ -29,7 +29,7 @@ function mockUpstream(opts: {
       'content-type': opts.contentType ?? 'application/json',
     },
   })
-  const spy = vi.fn(async () => response)
+  const spy = vi.fn(async (_url: string, _init?: RequestInit) => response)
   vi.stubGlobal('fetch', spy)
   return spy
 }
@@ -66,7 +66,7 @@ describe('massive edge proxy', () => {
       ),
     )
     expect(spy).toHaveBeenCalledOnce()
-    const url = new URL(spy.mock.calls[0][0] as string)
+    const url = new URL(spy.mock.calls[0][0])
     expect(url.origin).toBe('https://api.polygon.io')
     expect(url.pathname).toBe('/v3/reference/tickers')
     expect(url.searchParams.get('type')).toBe('CS')
@@ -80,9 +80,9 @@ describe('massive edge proxy', () => {
         'https://app.test/api/massive/v3/reference/tickers?apikey=attacker',
       ),
     )
-    const [calledUrl, calledInit] = spy.mock.calls[0] as [string, RequestInit]
+    const [calledUrl, calledInit] = spy.mock.calls[0]
     expect(new URL(calledUrl).searchParams.get('apikey')).toBeNull()
-    const headers = new Headers(calledInit.headers)
+    const headers = new Headers(calledInit?.headers)
     expect(headers.get('authorization')).toBe('Bearer test-key')
   })
 

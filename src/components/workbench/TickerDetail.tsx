@@ -1,4 +1,4 @@
-import { MousePointerClick, Plus } from 'lucide-react'
+import { MousePointerClick, Plus, SearchX } from 'lucide-react'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,9 +32,20 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
   }
 
   if (detailQuery.error) {
-    const isRateLimit =
-      detailQuery.error instanceof MassiveApiError &&
-      detailQuery.error.status === 429
+    const err = detailQuery.error
+    const isRateLimit = err instanceof MassiveApiError && err.status === 429
+    const isNotFound = err instanceof MassiveApiError && err.status === 404
+
+    if (isNotFound) {
+      return (
+        <EmptyState
+          icon={SearchX}
+          title={`No details for "${ticker}".`}
+          description="This ticker may be delisted or not in Massive's reference database."
+        />
+      )
+    }
+
     return (
       <ErrorState
         title={
@@ -53,7 +64,17 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
   }
 
   const detail = detailQuery.data?.results
-  if (!detail) return null
+  if (!detail) {
+    // Polygon sometimes returns 200 with no `results` field for unindexed tickers
+    // (recent IPOs, some OTCs, symbols from the movers feed that aren't in /reference).
+    return (
+      <EmptyState
+        icon={SearchX}
+        title={`No details for "${ticker}".`}
+        description="This ticker may be delisted or not in Massive's reference database."
+      />
+    )
+  }
 
   const snapshot = snapshotQuery.data?.tickers?.[0]
   const snapshotLoading = snapshotQuery.isLoading

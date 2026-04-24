@@ -4,7 +4,7 @@
 // compact notation applied, signDisplay shows + on positives.
 
 import { describe, expect, test } from 'vitest'
-import { compact, pct, pctSigned, usd, usdSigned } from './format'
+import { compact, pct, pctSigned, usd, usdSigned } from '@/lib/format'
 
 describe('usd', () => {
   test('renders positive values with $ and two decimals', () => {

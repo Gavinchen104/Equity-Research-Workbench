@@ -3,7 +3,7 @@
 // drifts on URL construction or error shape, every data surface breaks.
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { MassiveApiError, massiveFetch } from './api'
+import { MassiveApiError, massiveFetch } from '@/lib/api'
 
 function mockFetch(response: {
   ok?: boolean
@@ -12,11 +12,12 @@ function mockFetch(response: {
 }) {
   const status = response.status ?? 200
   const ok = response.ok ?? (status >= 200 && status < 300)
-  const spy = vi.fn(async () =>
-    new Response(JSON.stringify(response.body ?? {}), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    }),
+  const spy = vi.fn(
+    async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify(response.body ?? {}), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      }),
   )
   vi.stubGlobal('fetch', spy)
   return { spy, ok }
@@ -31,7 +32,7 @@ describe('massiveFetch', () => {
     const { spy } = mockFetch({ body: { ok: true } })
     await massiveFetch('/v3/reference/tickers')
     expect(spy).toHaveBeenCalledOnce()
-    const url = spy.mock.calls[0][0] as string
+    const url = spy.mock.calls[0][0]
     expect(url).toBe('/api/massive/v3/reference/tickers')
   })
 
@@ -43,7 +44,7 @@ describe('massiveFetch', () => {
       cursor: undefined,
       search: 'apple inc',
     })
-    const url = spy.mock.calls[0][0] as string
+    const url = spy.mock.calls[0][0]
     const parsed = new URL(url, 'https://app.test')
     expect(parsed.pathname).toBe('/api/massive/v3/reference/tickers')
     expect(parsed.searchParams.get('type')).toBe('CS')
@@ -80,11 +81,12 @@ describe('massiveFetch', () => {
   })
 
   test('tolerates non-JSON error bodies', async () => {
-    const spy = vi.fn(async () =>
-      new Response('<html>upstream is down</html>', {
-        status: 502,
-        headers: { 'content-type': 'text/html' },
-      }),
+    const spy = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response('<html>upstream is down</html>', {
+          status: 502,
+          headers: { 'content-type': 'text/html' },
+        }),
     )
     vi.stubGlobal('fetch', spy)
     await expect(massiveFetch('/v3/reference/tickers')).rejects.toMatchObject({
