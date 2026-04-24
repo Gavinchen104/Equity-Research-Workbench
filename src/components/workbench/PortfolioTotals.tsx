@@ -34,7 +34,7 @@ export default function PortfolioTotals({
   const priceKnown = priceByTicker.size > 0
 
   return (
-    <div className="border-b border-neutral-200 bg-white px-6 py-5">
+    <div className="border-b border-neutral-200 bg-white px-6 py-4">
       <div className="text-xs uppercase tracking-wide text-neutral-500">
         Market value
       </div>

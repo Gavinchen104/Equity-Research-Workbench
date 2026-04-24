@@ -3,7 +3,7 @@ import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MassiveApiError } from '@/lib/api'
-import { compact, pct, usd } from '@/lib/format'
+import { compact, pctSigned, usd, usdSigned } from '@/lib/format'
 import { useTickerDetail, useTickerSnapshot } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePortfolio } from '@/store/portfolio'
@@ -51,7 +51,7 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
         title={
           isRateLimit
             ? 'Rate limited — wait a moment.'
-            : "Couldn't load this equity."
+            : "Couldn't load this right now."
         }
         description={
           isRateLimit
@@ -144,9 +144,8 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
                       : 'text-neutral-700',
                 )}
               >
-                {snapshot.todaysChange >= 0 ? '+' : ''}
-                {usd.format(snapshot.todaysChange)}{' '}
-                ({pct.format(snapshot.todaysChangePerc / 100)})
+                {usdSigned.format(snapshot.todaysChange)}{' '}
+                ({pctSigned.format(snapshot.todaysChangePerc / 100)})
               </p>
             </>
           ) : (

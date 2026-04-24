@@ -75,7 +75,7 @@ export default function TickerList({ query, selected }: TickerListProps) {
     return (
       <EmptyState
         icon={SearchX}
-        title={query ? `No matches for "${query}".` : 'No tickers available.'}
+        title={query ? `No matches for '${query}'.` : 'No tickers available.'}
         description={
           query ? 'Try a ticker symbol or company name.' : undefined
         }

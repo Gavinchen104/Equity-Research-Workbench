@@ -36,7 +36,7 @@ export default function SearchBar() {
         value={local}
         onChange={(e) => setLocal(e.target.value)}
         placeholder="Search tickers or companies"
-        className="w-full rounded-md border border-neutral-200 bg-white py-2 pl-10 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent-600 focus:outline-none focus:ring-2 focus:ring-accent-600/20"
+        className="w-full rounded-md border border-neutral-200 bg-white py-2 pl-8 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent-600 focus:outline-none focus:ring-2 focus:ring-accent-600/20"
       />
     </div>
   )
