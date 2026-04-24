@@ -116,23 +116,22 @@ All of these were considered and cut *with intent*:
 - **Auth / user accounts.** The product is single-user lightweight research; localStorage is the right persistence layer. Adding auth would contradict the anti-Bloomberg positioning and spend the most expensive phase on a dimension the rubric doesn't weight.
 - **Dark mode.** Scoped out up front to focus design effort on a single theme done well.
 - **Mobile responsive.** Desktop-first — the layout is a ~1280px three-column surface; going responsive means redesigning the drawer, the detail pane, and the list.
-- **Sparkline charts.** Top of the "would add next" list.
 - **News feed.** Would 3×+ the API calls; rate-limit makes it expensive.
 - **Sector filter chips.** Nice-to-have, not a primary navigation mode.
 - **Import/export CSV, multi-portfolio, keyboard shortcut system.** Over-engineering for the scope.
 
 ---
 
-## What I'd do with another 4 hours
+## Where this goes as a real product
 
-In priority order:
+Beyond the take-home scope — if this product kept being built, the trajectory:
 
-1. **Sparkline on the detail panel.** ~20 min with Recharts. High visual payoff per minute.
-2. **Dedup `useTickerSnapshot` against the portfolio batch cache.** If AAPL is in the portfolio and you view its detail, we fetch its snapshot twice today (different cache keys, same endpoint). Cleaner: read from the batch cache first. ~15 min.
-3. **Persist the Compare set to the URL** (`?compare=AAPL,MSFT,GOOGL`). Today it's session-only. ~10 min.
-4. **Integration tests for the add → merge → edit → remove → undo flow.** Unit tests cover the store math; the full multi-step flow isn't covered. ~30 min.
-5. **Rate-limit breathing room.** When a 429 fires, disable the retry button for 12s instead of letting the user hammer it. Small but considerate. ~10 min.
-6. **Polish the Landing hero copy.** Current line is fine; a sharper point-of-view sentence would read stronger.
+- **Accounts + DB** — Supabase for auth + Postgres for portfolio. The `lib/api.ts` wrapper pattern makes this a localized swap; the rest of the codebase doesn't change.
+- **Knowledge graph** — expand the existing `RelatedCompanies` surface into a node-link graph using `react-flow`; clicking a peer expands its peers. Starts to resemble a real research tool.
+- **Multi-device sync** — follows from accounts.
+- **Alerts + notifications** — price-target alerts via email or browser push.
+- **News feed per ticker** — requires a paid tier of Massive, so noting the API constraint honestly.
+- **Historical portfolio performance** — time-series chart of portfolio value over time; requires a backend to store daily snapshots.
 
 ---
 
