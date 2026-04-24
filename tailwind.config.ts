@@ -12,6 +12,10 @@ export default {
       },
     },
     extend: {
+      width: {
+        // Workbench ticker-list panel per §6 ("left, ~360px").
+        panel: '22.5rem',
+      },
       fontFamily: {
         sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"Geist Mono Variable"', 'ui-monospace', 'monospace'],
