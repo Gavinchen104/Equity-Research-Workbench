@@ -1,4 +1,8 @@
-import { QueryClient, useQuery } from '@tanstack/react-query'
+import {
+  QueryClient,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query'
 import type {
   MoversResponse,
   SnapshotResponse,
@@ -24,14 +28,24 @@ export const queryClient = new QueryClient({
 
 export function useTickers(search: string) {
   const trimmed = search.trim()
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['tickers', trimmed],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       massiveFetch<TickerListResponse>('/v3/reference/tickers', {
         type: 'CS',
         limit: 50,
         search: trimmed || undefined,
+        cursor: pageParam,
       }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => {
+      if (!lastPage.next_url) return undefined
+      try {
+        return new URL(lastPage.next_url).searchParams.get('cursor') ?? undefined
+      } catch {
+        return undefined
+      }
+    },
   })
 }
 
