@@ -1,0 +1,534 @@
+# CLAUDE.md — Equity Research Workbench
+
+**Non-negotiables:** React + TypeScript. Beyond that, the stack below is deliberate.
+
+---
+
+## 1. What we're building
+
+A two-page web app for exploring equities and managing a research portfolio.
+
+**Page 1 — Landing page.** Marketing-style entry point that feels connected to the product, not a detached splash. Includes a live data widget pulling from the same API layer as the workbench.
+
+**Page 2 — Research workbench.** The core product. Users can browse/search equities, view meaningful detail, and manage a portfolio with shares + cost basis + live P&L.
+
+This is graded on four axes, in roughly this order of weight:
+
+1. **Design taste** (~35–40%) — typography, spacing, hierarchy, restraint, considered states
+2. **State management** (~20%) — where state lives and why, persistence, URL-driven filters
+3. **Engineering judgment** (~20%) — appropriate (not over-) engineering, async handling, structure
+4. **Product thinking** (~20%) — what was built, what was cut, what was prioritized
+
+Every decision below serves these axes. When in doubt, re-read this list.
+
+---
+
+## 2. The Stack (locked)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Build tool | Vite | Fastest setup, zero config |
+| Framework | React 18 + TypeScript | Spec requirement |
+| Styling | Tailwind CSS | Fast iteration, what shadcn expects |
+| Components | shadcn/ui | Copy-paste, owned code, accessible via Radix |
+| Icons | Lucide | shadcn default, clean |
+| Data fetching | TanStack Query v5 | Caching, stale-while-revalidate, loading/error primitives |
+| Client state | Zustand + `persist` middleware | Tiny, localStorage sync in 3 lines |
+| Routing | React Router v6 | `useSearchParams` for URL-driven filter state |
+| Fonts | Geist (UI) + Geist Mono (numbers) | Via `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` |
+| Toasts | `sonner` | Portfolio add/remove feedback |
+| Deployment | Vercel | Free edge functions for API key proxy |
+
+**Do NOT add:** Redux, Material UI, Chakra, Emotion, styled-components, moment, lodash, axios, react-hook-form (overkill for our forms), custom abstractions over shadcn primitives.
+
+**Do NOT add charts unless in the final 30 min as a polish pass.** Recharts is the only acceptable option if we do.
+
+---
+
+## 3. Design tokens (the contract)
+
+These live in `tailwind.config.ts` and are the ONLY colors, sizes, and spacing values used in the app. No ad-hoc values. No `text-[17px]`. No `#abc123`.
+
+### Typography
+
+```ts
+fontFamily: {
+  sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+  mono: ['"Geist Mono Variable"', 'ui-monospace', 'monospace'],
+}
+```
+
+**Allowed sizes:**
+- `text-xs` (12px) — metadata, table column headers, timestamps
+- `text-sm` (14px) — table body text, secondary UI
+- `text-base` (16px) — default body
+- `text-lg` (18px) — card titles, section subheads
+- `text-2xl` (24px) — page section headers
+- `text-4xl` (36px) — hero / page title
+
+**Allowed weights:** `font-normal` (400), `font-medium` (500), `font-semibold` (600). No bold (700) except in extreme cases.
+
+**Mono usage rule (ENFORCE STRICTLY):**
+Mono is ONLY for: prices, percentages, volumes, ticker symbols, CUSIPs, dates-as-data.
+Mono is NEVER for: navigation, labels, body copy, headlines, button text, captions, eyebrows.
+
+If you catch yourself using mono on a non-numeric element, stop and switch to sans.
+
+### Color palette
+
+Light theme only. No dark mode (scope cut).
+
+```ts
+// Extend Tailwind's default neutrals as the base
+// Brand accent: warm amber
+colors: {
+  accent: {
+    50:  '#fffbeb',
+    100: '#fef3c7',
+    500: '#f59e0b',  // hover
+    600: '#d97706',  // primary CTA
+    700: '#b45309',  // active
+  },
+  // Semantic (data-only, NEVER CTAs):
+  positive: {
+    600: '#059669',  // emerald-600
+    50:  '#ecfdf5',
+  },
+  negative: {
+    600: '#dc2626',  // red-600
+    50:  '#fef2f2',
+  }
+}
+```
+
+**Color rules:**
+- `accent-600` is for CTAs, primary buttons, brand moments, active nav states. Nothing else.
+- `positive-600` / `negative-600` are for price changes ONLY. Never for buttons, borders, or text hierarchy.
+- Neutrals (`neutral-50` through `neutral-900`, Tailwind default) do 90% of the work.
+- No gradients anywhere.
+- Borders: `border-neutral-200` default, `border-neutral-300` for emphasis. Never `border-black`.
+- Backgrounds: `bg-white` for content, `bg-neutral-50` for subtle separation, `bg-neutral-100` for page chrome.
+
+### Spacing
+
+Tailwind default (4px increments). Use these values and no others:
+- `2` (8px), `3` (12px), `4` (16px), `6` (24px), `8` (32px), `12` (48px), `16` (64px)
+
+No `p-5`, `p-7`, `p-9`. Pick a scale and stick to it.
+
+### Radius
+
+- `rounded-md` (6px) for inputs, buttons, small cards
+- `rounded-lg` (8px) for cards, panels
+- `rounded-xl` (12px) for hero elements only
+- Never `rounded-full` except on avatars / status dots / icon buttons
+
+### Shadows (use sparingly)
+
+- `shadow-sm` for cards that need lift
+- `shadow-md` for drawers / modals
+- Never `shadow-lg` or above. Restraint.
+
+---
+
+## 4. State architecture (answer the "where and why" question)
+
+This table is the canonical answer. Copy it verbatim into the README.
+
+| State | Lives in | Why |
+|---|---|---|
+| Search input value | Component `useState` in `SearchBar` | Ephemeral, tied to single component; synced to URL on debounce |
+| Active filters (search query, type filter, selected ticker) | URL query params via `useSearchParams` | Shareable, back-button works, survives navigation |
+| Portfolio holdings (ticker + shares + cost basis) | Zustand store with `persist` middleware → localStorage | Needed across routes, must survive reload, small single-user dataset |
+| Portfolio drawer open/closed | Zustand (separate slice) | Shared across routes, doesn't need URL |
+| API responses (tickers list, ticker details, snapshots) | TanStack Query cache | Server data, needs caching + background refetch + dedup |
+| UI local state (hover, focus, form drafts) | Component `useState` | Ephemeral, no reason to lift |
+
+**Rules:**
+- Portfolio state is NEVER fetched from an API. It lives in localStorage via Zustand.
+- API data is NEVER stored in Zustand. It lives in TanStack Query's cache only.
+- Filter state is NEVER in Zustand. It lives in the URL.
+- If you're reaching for Context, stop — use Zustand or URL state instead.
+
+---
+
+## 5. API strategy (the rate-limit reality)
+
+**Endpoint:** `https://api.polygon.io` (Massive is the rebrand; hostname is still polygon.io)
+
+**Key:** `pmdZqRBpVpccUeHLp8wPKx0tysqqhohp`
+
+**Rate limit:** 5 requests/minute on free tier. This is the #1 technical constraint.
+
+### Endpoints we use
+
+| Endpoint | Purpose | Used in |
+|---|---|---|
+| `/v3/reference/tickers?type=CS&limit=50` | List common stocks | Workbench list |
+| `/v3/reference/tickers/{ticker}` | Company detail | Detail panel |
+| `/v2/snapshot/locale/us/markets/stocks/tickers?tickers=AAPL,MSFT,...` | Batch quotes | Portfolio prices (single call for all holdings) |
+| `/v2/snapshot/locale/us/markets/stocks/{gainers\|losers}` | Top movers | Landing page live widget |
+| `/v2/aggs/ticker/{ticker}/range/1/day/{from}/{to}` | Daily OHLC | Optional sparkline |
+
+### Caching strategy (critical)
+
+In TanStack Query's `QueryClient`:
+
+```ts
+defaultOptions: {
+  queries: {
+    staleTime: 5 * 60 * 1000,       // 5 min — don't refetch on focus
+    gcTime: 30 * 60 * 1000,         // 30 min — keep in memory
+    refetchOnWindowFocus: false,     // critical: we will hit rate limit otherwise
+    refetchOnMount: false,
+    retry: (failureCount, error) => {
+      if (error.status === 429) return false; // don't retry rate limits
+      return failureCount < 2;
+    }
+  }
+}
+```
+
+### Debouncing
+
+Search input: 300ms debounce before triggering API call. Use `useDebouncedValue` or equivalent.
+
+### Batching
+
+Portfolio price fetch: ONE call for all holdings via the batch snapshot endpoint. Never fetch per-ticker in a loop.
+
+### Error handling
+
+- 429 (rate limit): show a toast "Rate limited — please wait a moment" + surface a retry button in the affected component. Do NOT auto-retry.
+- 404 (ticker not found): treat as empty state, not error.
+- 500 / network: show inline error with retry button.
+- Offline: banner at top, detected via `navigator.onLine`.
+
+### Edge function proxy (the 20-min investment)
+
+Create `api/massive.ts` as a Vercel Edge Function. Proxies all requests to `api.polygon.io`, injects the API key from an env var, and adds basic edge caching (30s) for snapshot endpoints. This:
+
+1. Hides the API key from the client bundle
+2. Reduces rate-limit pressure via cache
+3. Demonstrates production-aware engineering in the README
+
+Env var: `MASSIVE_API_KEY`. Set in Vercel dashboard. Do NOT commit the key to git.
+
+---
+
+## 6. Routes and layout
+
+Two routes only:
+
+- `/` — Landing page
+- `/workbench` — Research workbench (with URL params for state)
+
+### Landing page structure
+
+```
+<Header />                     (logo + nav to workbench)
+<Hero />                       (headline, subhead, single CTA → /workbench)
+<LiveMoversWidget />           (live data from /gainers /losers — the "connected" moment)
+<Footer />                     (minimal: copyright + tiny data attribution)
+```
+
+ONE CTA. NOT two. Not three feature cards at the bottom — those got cut.
+
+Headline must be confident, not hedgy. Not "Equity Research Platform." Something with a point of view, e.g. "Research public equities without the Bloomberg tax." or "A cleaner lens on US equities." Write 3, pick one.
+
+### Workbench layout (desktop-first; we're not responsive-heavy)
+
+```
++--------------------------------------------------+
+| Header (logo, search, portfolio button)          |
++-------------------+------------------------------+
+|                   |                              |
+| Ticker list       | Ticker detail panel          |
+| (left, ~360px)    | (right, fills remaining)     |
+| - Search          |                              |
+| - Filter chips    | - Header (ticker, name, $)   |
+| - Virtualized     | - Change %                   |
+|   list of rows    | - Stats grid                 |
+| - Pagination      | - Description                |
+|                   | - "Add to portfolio" button  |
+|                   |                              |
++-------------------+------------------------------+
+
+                    +--------------------------------+
+                    | Portfolio drawer (right slide) |
+                    | Triggered by header button     |
+                    | Overlays content, ~480px wide  |
+                    +--------------------------------+
+```
+
+**Empty state on detail panel:** "Select an equity from the list" with a subtle icon.
+
+---
+
+## 7. Portfolio mechanics
+
+A position has:
+```ts
+type Position = {
+  ticker: string;         // primary key
+  shares: number;         // > 0
+  costBasis: number;      // USD per share, > 0
+  addedAt: string;        // ISO datetime
+}
+```
+
+### Actions
+
+- **Add:** from detail panel. Opens a small inline form in the drawer with shares + cost basis inputs. Validates both > 0. On submit, upserts (if ticker exists, merge the shares using weighted-average cost basis).
+- **Edit:** click a position in the drawer → inline edit shares + cost basis.
+- **Remove:** trash icon with confirmation (sonner toast with "Undo" for 4 seconds).
+
+### Calculations
+
+For each position, display:
+- Current price (from batched snapshot)
+- Market value (`shares × currentPrice`)
+- Cost value (`shares × costBasis`)
+- Unrealized P&L absolute (`marketValue − costValue`)
+- Unrealized P&L % (`(marketValue − costValue) / costValue`)
+- Today's change (from snapshot)
+
+Portfolio totals at the top of the drawer:
+- Total market value
+- Total cost basis
+- Total unrealized P&L ($ and %)
+- Today's change across portfolio
+
+All numbers in mono. Right-aligned. Green for positive, red for negative, neutral-700 for zero.
+
+### Formatting
+
+Use `Intl.NumberFormat` everywhere. Helper lives in `src/lib/format.ts`:
+
+```ts
+export const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+export const pct = new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+```
+
+Never format numbers inline with `toFixed()` or string concatenation.
+
+---
+
+## 8. Empty, loading, and error states (graded)
+
+Every data-fetching boundary needs all four states: happy, loading, empty, error.
+
+### Loading — skeletons, not spinners
+
+Use shadcn's `<Skeleton />`. Match the shape of the real content. Examples:
+
+- List row skeleton = 4 rectangles matching ticker / name / price / change layout
+- Detail panel skeleton = header rectangle + 3x2 stats grid of rectangles + 3 lines for description
+- Portfolio row skeleton = same shape as a real position row
+
+Spinners are acceptable ONLY on button loading states (add-to-portfolio button during POST, etc.).
+
+### Empty states — human copy, subtle icon
+
+- Empty portfolio: *"Your portfolio is empty. Add an equity from the list to start tracking positions."*
+- No search results: *"No matches for '{query}'. Try a ticker symbol or company name."*
+- No detail selected: *"Select an equity to see its details."*
+
+One sentence. Second person. Tell them what to do next. No exclamation marks.
+
+### Error states — recovery-focused
+
+Structure: short headline + one-line explanation + retry button.
+
+- Generic API failure: *"Couldn't load this right now. {Retry button}"*
+- Rate limit: *"Rate limited — wait a moment. {Retry button}"* (shown inline, plus a toast)
+- Ticker not found: treat as empty, not error. *"No equity matches '{query}'."*
+
+Never show raw error messages, stack traces, or HTTP status codes to users.
+
+---
+
+## 9. File structure
+
+Keep it flat. Don't pre-abstract.
+
+```
+src/
+├── main.tsx                    # Entry, router setup
+├── App.tsx                     # Layout shell, Toaster mount
+├── routes/
+│   ├── Landing.tsx
+│   └── Workbench.tsx
+├── components/
+│   ├── ui/                     # shadcn components (generated)
+│   ├── landing/
+│   │   ├── Hero.tsx
+│   │   └── LiveMoversWidget.tsx
+│   ├── workbench/
+│   │   ├── TickerList.tsx
+│   │   ├── TickerListRow.tsx
+│   │   ├── TickerDetail.tsx
+│   │   ├── StatGrid.tsx
+│   │   ├── PortfolioDrawer.tsx
+│   │   ├── PortfolioRow.tsx
+│   │   ├── PortfolioTotals.tsx
+│   │   └── AddPositionForm.tsx
+│   └── shared/
+│       ├── Header.tsx
+│       ├── SearchBar.tsx
+│       ├── EmptyState.tsx
+│       └── ErrorState.tsx
+├── lib/
+│   ├── api.ts                  # fetch wrapper, endpoints
+│   ├── format.ts               # Intl formatters
+│   ├── queries.ts              # TanStack Query hooks
+│   └── utils.ts                # cn(), misc
+├── store/
+│   └── portfolio.ts            # Zustand store
+├── types/
+│   └── api.ts                  # Massive API response types
+└── styles/
+    └── globals.css
+
+api/
+└── massive.ts                  # Vercel Edge Function proxy
+```
+
+**Rules:**
+- No `hooks/` folder with custom hooks wrapping TanStack Query hooks. Call `useQuery` directly in components or inline in `queries.ts`.
+- No `context/` folder. We don't use Context.
+- No `constants/` folder. Inline constants where they're used unless shared.
+- No barrel `index.ts` files. Import directly from source.
+
+---
+
+## 10. Coding conventions
+
+**TypeScript:**
+- `strict: true`. No `any` except at API boundaries (and typed the moment data enters the app).
+- Prefer `type` over `interface` unless extending.
+- Use `zod` for API response validation only if time permits — otherwise hand-written types.
+
+**React:**
+- Function components only. No classes.
+- No `React.FC`. Use `(props: Props) => ...`.
+- Props typed inline for small components, as a `type` for anything with 3+ props.
+- `useMemo` / `useCallback` ONLY when there's a demonstrable render problem. Do not prematurely memoize.
+
+**Styling:**
+- Tailwind utility classes only. No `styled-components`, no CSS modules, no inline `style={}` except for dynamic values (e.g., progress bar width).
+- Use the `cn()` helper from `lib/utils.ts` for conditional classes.
+- Don't extract tiny style combinations into variables — let Tailwind verbosity live in JSX.
+
+**Imports:**
+- Path alias: `@/` → `src/`
+- Group: external → `@/lib`, `@/store`, `@/types` → `@/components` → relative
+- Sort within groups alphabetically
+
+**Comments:**
+- Code should read itself. Comments only where intent isn't obvious.
+- TODO comments ARE allowed and encouraged — reviewers look at these as evidence of self-awareness.
+
+---
+
+## 11. Commit strategy
+
+Spec says "we may look at commit history." Commit behavior matters.
+
+- Small, focused commits. One logical unit per commit.
+- Real commit messages. Not "wip", "stuff", "fix". Use imperative mood: "Add portfolio drawer skeleton", "Wire search to URL params", "Fix P&L calc when cost basis is zero".
+- Commit after each meaningful milestone, not at the end.
+- It's fine if commit history reveals AI-assisted workflow — the goal is authentic, not hidden.
+
+---
+
+## 12. Build order (time-boxed)
+
+| Phase | Time | Deliverable |
+|---|---|---|
+| 0. Already done | — | Alignment, CLAUDE.md, API verified |
+| 1. Scaffold | 15 min | Vite + Tailwind + shadcn init + design tokens in config + fonts loaded |
+| 2. Edge function proxy | 20 min | Deployed working proxy, env var set |
+| 3. API layer | 25 min | `lib/api.ts` + `lib/queries.ts` + types + TanStack Query provider |
+| 4. Portfolio store | 15 min | Zustand + persist + P&L selectors |
+| 5. Workbench shell | 20 min | Layout, header, empty panels wired to URL state |
+| 6. Ticker list | 30 min | Search + debounce + list + row + pagination + skeleton + empty |
+| 7. Ticker detail | 25 min | Detail panel + stats grid + "Add to portfolio" flow |
+| 8. Portfolio drawer | 35 min | Drawer + rows + totals + add/edit/remove + P&L |
+| 9. Landing page | 30 min | Hero + live movers widget + footer |
+| 10. Polish pass | 25 min | Empty/loading/error states, sonner toasts, microcopy, spacing pass |
+| 11. Deploy + README | 20 min | Vercel deploy, README with decisions/tradeoffs/cuts |
+| **Total** | **~4 hours** | |
+
+If you fall behind, cut from the bottom of section 14 first.
+
+---
+
+## 13. What to build vs. what NOT to build
+
+### Build these (core)
+- Everything in section 12, phases 1–11
+- All empty/loading/error states for all data boundaries
+- URL-driven search and selected ticker
+- Portfolio persistence across reload
+- Edge function proxy with env var
+- Deployed link + README
+
+### Do NOT build (out of scope)
+- User authentication / accounts
+- Multi-user portfolios
+- Real-time WebSocket updates
+- News feed (too many API calls)
+- Options / crypto / forex data
+- Dark mode
+- Mobile responsive design (desktop-first is fine; note it in README)
+- Multi-portfolio management
+- Import/export CSV
+- Price alerts / notifications
+- Comparison view / multi-ticker charts
+- Historical performance charts for the whole portfolio
+- Watchlists separate from portfolio
+- Per-position notes
+- Keyboard shortcut system
+- Dashboard customization
+
+If you catch yourself building something on this list, stop.
+
+---
+
+## 14. Cut list 
+
+1. Sparkline chart on detail view
+2. Sector filter chips on list
+3. Gainers/losers widget on landing (replace with static teaser if cut)
+4. Edit-in-place for portfolio positions (keep add + remove only)
+5. Weighted-average cost basis on upsert (replace with "already in portfolio" prevention)
+6. Undo toast on remove
+7. Market status indicator
+
+Never cut:
+- Empty/loading/error states
+- Portfolio persistence
+- URL filter state
+- Edge function proxy
+- The README
+
+---
+
+## 15. Prompting this file
+
+When starting a new Claude Code / Cursor session in this repo:
+
+> "Read CLAUDE.md end-to-end before responding. Acknowledge the stack, design tokens, and state architecture in one sentence each, then ask what I want to build next."
+
+When asking for a new component:
+
+> "Build X. Follow CLAUDE.md's design tokens and file structure. No new dependencies. Use mono only for numbers. Include loading/empty/error states."
+
+When something feels off:
+
+> "Does this violate anything in CLAUDE.md? List violations before proposing fixes."
+
+---
+
