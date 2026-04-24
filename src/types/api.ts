@@ -109,3 +109,16 @@ export type AggregateResponse = {
   status: string
   request_id: string
 }
+
+// /v1/related-companies/{ticker} — our proxy for "competitors".
+// Polygon returns a list of {ticker} objects; we care only about the ticker.
+export type RelatedCompany = {
+  ticker: string
+}
+
+export type RelatedCompaniesResponse = {
+  results?: RelatedCompany[]
+  status: string
+  request_id: string
+  ticker?: string
+}

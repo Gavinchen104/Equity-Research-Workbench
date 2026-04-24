@@ -165,10 +165,13 @@ This table is the canonical answer. Copy it verbatim into the README.
 | Endpoint | Purpose | Used in |
 |---|---|---|
 | `/v3/reference/tickers?type=CS&limit=50` | List common stocks | Workbench list |
-| `/v3/reference/tickers/{ticker}` | Company detail | Detail panel |
-| `/v2/snapshot/locale/us/markets/stocks/tickers?tickers=AAPL,MSFT,...` | Batch quotes | Portfolio prices (single call for all holdings) |
+| `/v3/reference/tickers/{ticker}` | Company detail (name, market cap, employees, SIC, HQ, list date) | Detail panel, Compare view |
+| `/v1/related-companies/{ticker}` | "Commonly analyzed alongside" tickers — our proxy for competitors | Detail panel context section |
+| `/v2/snapshot/locale/us/markets/stocks/tickers?tickers=AAPL,MSFT,...` | Batch quotes | Portfolio prices + Compare view (single call for all columns) |
 | `/v2/snapshot/locale/us/markets/stocks/{gainers\|losers}` | Top movers | Landing page live widget |
 | `/v2/aggs/ticker/{ticker}/range/1/day/{from}/{to}` | Daily OHLC | Optional sparkline |
+
+**No supplier/customer/supply-chain data** is available from Polygon's free tier. That dimension was scoped out — we don't fake it.
 
 ### Caching strategy (critical)
 
@@ -218,23 +221,30 @@ Env var: `MASSIVE_API_KEY`. Set in Vercel dashboard. Do NOT commit the key to gi
 
 ## 6. Routes and layout
 
-Two routes only:
+Three routes:
 
 - `/` — Landing page
 - `/workbench` — Research workbench (with URL params for state)
+- `/compare` — Side-by-side comparison of up to 4 tickers (URL-driven: `?tickers=AAPL,MSFT,NVDA`)
 
 ### Landing page structure
 
 ```
 <Header />                     (logo + nav to workbench)
 <Hero />                       (headline, subhead, single CTA → /workbench)
-<LiveMoversWidget />           (live data from /gainers /losers — the "connected" moment)
+<MarketOverview />             (indices strip + sector bars — the "connected" moment)
 <Footer />                     (minimal: copyright + tiny data attribution)
 ```
 
 ONE CTA. NOT two. Not three feature cards at the bottom — those got cut.
 
-Headline must be confident, not hedgy. Not "Equity Research Platform." Something with a point of view, e.g. "Research public equities without the Bloomberg tax." or "A cleaner lens on US equities." Write 3, pick one.
+Headline must be confident, not hedgy. Not "Equity Research Platform." Current copy: "Research US equities with real-portfolio P&L tracking." CTA: "Launch Workbench →".
+
+`<MarketOverview />` contents (§9 file: `MarketOverview.tsx`):
+- **Major indices** — 4-card strip for SPY (S&P 500), QQQ (Nasdaq), DIA (Dow), IWM (Russell 2000). Each card links to `/workbench?selected=TICKER`.
+- **Sector performance** — 11-row horizontal bar chart for the SPDR sector ETFs (XLK, XLC, XLF, XLV, XLI, XLP, XLU, XLE, XLB, XLRE, XLY). Rows sort by today's % change descending; diverging bars (positive green extending right from center, negative red extending left) scaled to `max(|change|)`.
+
+All 15 tickers fetch in ONE batched `/v2/snapshot/…/tickers?tickers=…` call via `useMarketSnapshot`. Falls inside the 5 req/min limit even on page refresh, and the edge function's 30s `s-maxage` cache on snapshot endpoints soaks repeat visits.
 
 ### Workbench layout (desktop-first; we're not responsive-heavy)
 
@@ -262,6 +272,46 @@ Headline must be confident, not hedgy. Not "Equity Research Platform." Something
 ```
 
 **Empty state on detail panel:** "Select an equity from the list" with a subtle icon.
+
+### Detail panel structure (background context)
+
+Beyond the price/stats grid and description, the detail panel renders two context sections that make an equity feel like a *company*, not just a ticker:
+
+1. **Background** — sector (from `sic_description`), headquarters (city, state from `address`), employees (`total_employees`), IPO year (`list_date`), website (`homepage_url`). 4-5 definition list rows, mono only on numeric values.
+2. **Related companies** — up to ~6 ticker pills from `/v1/related-companies/{ticker}`. Clicking a pill navigates to `?selected=<ticker>` on the same page (instant deep-link, no API cost beyond what's already cached). This is our competitor proxy since Polygon has no supplier data.
+
+If either endpoint errors or returns nothing, hide the section entirely — do not render "No data available" cards.
+
+### Compare view layout (`/compare?tickers=AAPL,MSFT,NVDA`)
+
+```
++-------------------------------------------------------+
+| Header (logo, nav, portfolio)                         |
++-------------------------------------------------------+
+|                                                       |
+|  Compare                                              |
+|  Add ticker: [____]  · hint: type a symbol and enter  |
+|                                                       |
+|  +----------+----------+----------+----------+      |
+|  |          | AAPL  ✕  | MSFT  ✕  | NVDA  ✕  |      |
+|  | Price    | $180.42  | $410.00  | $750.00  |      |
+|  | Today    | +0.52%   | -0.12%   | +2.45%   |      |
+|  | Mkt Cap  | $2.84T   | $3.05T   | $1.85T   |      |
+|  | Range    | $178-82  | $406-12  | $740-55  |      |
+|  | Sector   | Consumer | Software | Semi     |      |
+|  | Employees| 164,000  | 221,000  | 29,000   |      |
+|  | Listed   | 1980     | 1986     | 1999     |      |
+|  +----------+----------+----------+----------+      |
++-------------------------------------------------------+
+```
+
+**Rules:**
+- Max 4 tickers (API budget: 1 snapshot batch + up to 4 detail calls = 5 calls, at the rate-limit ceiling).
+- Tickers live in `?tickers=AAPL,MSFT,NVDA` — URL-driven, shareable, back-button works.
+- Empty state (0 tickers): "Add two or more tickers to start comparing."
+- Single-ticker state: allow it (just renders one column) but hint to add more.
+- Unknown ticker (404): render the column with "—" across all rows; don't block the others.
+- Rows: Price, Today's change %, Market Cap, Day's Range, Sector, Employees, Listed year. Mono on all values, sans on row labels.
 
 ---
 
@@ -359,21 +409,28 @@ src/
 ├── App.tsx                     # Layout shell, Toaster mount
 ├── routes/
 │   ├── Landing.tsx
-│   └── Workbench.tsx
+│   ├── Workbench.tsx
+│   └── Compare.tsx
 ├── components/
 │   ├── ui/                     # shadcn components (generated)
 │   ├── landing/
 │   │   ├── Hero.tsx
-│   │   └── LiveMoversWidget.tsx
+│   │   ├── MarketOverview.tsx
+│   │   └── Footer.tsx
 │   ├── workbench/
 │   │   ├── TickerList.tsx
 │   │   ├── TickerListRow.tsx
 │   │   ├── TickerDetail.tsx
 │   │   ├── StatGrid.tsx
+│   │   ├── BackgroundSection.tsx   # sector, HQ, employees, IPO, website
+│   │   ├── RelatedCompanies.tsx    # pills linking to ?selected=<ticker>
 │   │   ├── PortfolioDrawer.tsx
 │   │   ├── PortfolioRow.tsx
 │   │   ├── PortfolioTotals.tsx
 │   │   └── AddPositionForm.tsx
+│   ├── compare/
+│   │   ├── CompareTable.tsx
+│   │   └── CompareTickerInput.tsx
 │   └── shared/
 │       ├── Header.tsx
 │       ├── SearchBar.tsx
@@ -442,14 +499,15 @@ All tests live under `tests/` at the repo root (flat — no subfolders). Tests i
 
 | Phase | File | What we assert |
 |---|---|---|
-| 1 | `tests/App.test.tsx` | App mounts with providers; both routes render; sonner Toaster is present |
+| 1 | `tests/App.test.tsx` | App mounts with providers; all three routes render; sonner Toaster is present |
 | 2 | `tests/massive.test.ts` | Non-GET → 405; missing env → 500; `/api/massive` prefix strip; client `apikey` dropped; `Authorization: Bearer` set; snapshot cache-control vs. no-store; upstream status propagates |
 | 3 | `tests/api.test.ts`, `tests/format.test.ts` | `massiveFetch` URL shape + error behavior (incl. non-JSON error bodies); `Intl` formatter shapes |
 | 4 | `tests/portfolio.test.ts` | Add / edit / remove; **weighted-average cost basis on re-add**; drawer + add-form UI slices; `persist` writes positions and strips transient state; `positionPnL` + `portfolioPnL` math incl. partial-price edge case |
 | 5 | `tests/Workbench.test.tsx` | `?selected` drives the detail panel; empty state without it; **SearchBar debounces typed input into `?q`** |
 | 6 | `tests/TickerList.test.tsx` | All four states (loading skeleton, empty copy, 429 error + retry, rendered rows); selection click writes `?selected` |
-| 7 | `tests/TickerDetail.test.tsx` | Empty state with no ticker; header + stats grid render with data; "Add to portfolio" primes the store |
+| 7 | `tests/TickerDetail.test.tsx` | Empty state with no ticker; header + stats grid render with data; Background section renders (sector, HQ, employees); Related companies pills render and clicking one changes `?selected`; "Add to portfolio" primes the store |
 | 8 | `tests/PortfolioDrawer.test.tsx` | Hidden when closed; empty-portfolio copy; row per holding; total market value math; remove-row removes from the store |
+| 9 | `tests/Compare.test.tsx` | Empty state with no `?tickers`; one column per ticker with price/today/mcap rows; unknown-ticker column renders `—` without blocking others; add-ticker input appends to `?tickers`; per-column ✕ removes from `?tickers` |
 
 Setup and polyfills live in `tests/setup.ts` — wired in via `vite.config.ts`.
 
@@ -487,9 +545,10 @@ Spec says "we may look at commit history." Commit behavior matters.
 | 7. Ticker detail | 25 min | Detail panel + stats grid + "Add to portfolio" flow |
 | 8. Portfolio drawer | 35 min | Drawer + rows + totals + add/edit/remove + P&L |
 | 9. Landing page | 30 min | Hero + live movers widget + footer |
-| 10. Polish pass | 25 min | Empty/loading/error states, sonner toasts, microcopy, spacing pass |
-| 11. Deploy + README | 20 min | Vercel deploy, README with decisions/tradeoffs/cuts |
-| **Total** | **~4 hours** | |
+| 10. Context + compare | 50 min | Background section + Related companies on detail panel + `/compare` route with URL-driven ticker set |
+| 11. Polish pass | 25 min | Empty/loading/error states, sonner toasts, microcopy, spacing pass |
+| 12. Deploy + README | 20 min | Vercel deploy, README with decisions/tradeoffs/cuts |
+| **Total** | **~4h50m** | Past budget — see §15 cut list |
 
 If you fall behind, cut from the bottom of section 15 first.
 
@@ -498,9 +557,9 @@ If you fall behind, cut from the bottom of section 15 first.
 ## 14. What to build vs. what NOT to build
 
 ### Build these (core)
-- Everything in section 13, phases 1–11
+- Everything in section 13, phases 1–12
 - All empty/loading/error states for all data boundaries
-- URL-driven search and selected ticker
+- URL-driven search, selected ticker, and compare ticker set
 - Portfolio persistence across reload
 - Edge function proxy with env var
 - Deployed link + README
@@ -516,7 +575,8 @@ If you fall behind, cut from the bottom of section 15 first.
 - Multi-portfolio management
 - Import/export CSV
 - Price alerts / notifications
-- Comparison view / multi-ticker charts
+- **Multi-ticker** *charts* (the `/compare` view is now in scope, but ONLY as a table — no overlay charts)
+- Supplier / customer / supply-chain data (not in Polygon's free tier; don't fake it)
 - Historical performance charts for the whole portfolio
 - Watchlists separate from portfolio
 - Per-position notes
@@ -531,11 +591,13 @@ If you catch yourself building something on this list, stop.
 
 1. Sparkline chart on detail view
 2. Sector filter chips on list
-3. Gainers/losers widget on landing (replace with static teaser if cut)
+3. Market overview (indices + sector bars) on landing (replace with static teaser if cut)
 4. Edit-in-place for portfolio positions (keep add + remove only)
 5. Weighted-average cost basis on upsert (replace with "already in portfolio" prevention)
 6. Undo toast on remove
 7. Market status indicator
+8. Compare-view "Add ticker" autocomplete (plain text input is fine)
+9. Related-companies section on detail (if `/v1/related-companies/` rate-limits persistently, ship detail without it)
 
 Never cut:
 - Empty/loading/error states

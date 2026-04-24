@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import OfflineBanner from '@/components/shared/OfflineBanner'
+import Compare from '@/routes/Compare'
 import Landing from '@/routes/Landing'
 import Workbench from '@/routes/Workbench'
 
@@ -12,6 +13,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/workbench" element={<Workbench />} />
+          <Route path="/compare" element={<Compare />} />
         </Routes>
       </div>
       <Toaster position="bottom-right" richColors closeButton />

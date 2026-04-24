@@ -1,11 +1,13 @@
-import { Briefcase } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+import { Briefcase, Scale } from 'lucide-react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { usePortfolio } from '@/store/portfolio'
 import SearchBar from '@/components/shared/SearchBar'
+import { cn } from '@/lib/utils'
 
 export default function Header() {
   const location = useLocation()
   const inWorkbench = location.pathname.startsWith('/workbench')
+  const isLanding = location.pathname === '/'
   const positionCount = usePortfolio((s) => s.positions.length)
   const toggleDrawer = usePortfolio((s) => s.toggleDrawer)
 
@@ -17,6 +19,38 @@ export default function Header() {
       >
         Equity Research Workbench
       </Link>
+
+      {!isLanding && (
+        <nav className="flex items-center gap-1">
+          <NavLink
+            to="/workbench"
+            className={({ isActive }) =>
+              cn(
+                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-neutral-100 text-neutral-900'
+                  : 'text-neutral-500 hover:text-neutral-900',
+              )
+            }
+          >
+            Workbench
+          </NavLink>
+          <NavLink
+            to="/compare"
+            className={({ isActive }) =>
+              cn(
+                'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-neutral-100 text-neutral-900'
+                  : 'text-neutral-500 hover:text-neutral-900',
+              )
+            }
+          >
+            <Scale className="h-4 w-4" strokeWidth={1.75} />
+            Compare
+          </NavLink>
+        </nav>
+      )}
 
       {inWorkbench && (
         <>

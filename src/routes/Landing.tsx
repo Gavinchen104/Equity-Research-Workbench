@@ -1,6 +1,6 @@
 import Footer from '@/components/landing/Footer'
 import Hero from '@/components/landing/Hero'
-import LiveMoversWidget from '@/components/landing/LiveMoversWidget'
+import MarketOverview from '@/components/landing/MarketOverview'
 import Header from '@/components/shared/Header'
 
 export default function Landing() {
@@ -9,7 +9,7 @@ export default function Landing() {
       <Header />
       <main className="flex-1">
         <Hero />
-        <LiveMoversWidget />
+        <MarketOverview />
       </main>
       <Footer />
     </div>

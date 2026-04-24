@@ -95,7 +95,7 @@ describe('TickerList', () => {
   test('renders the empty state with the search term when no matches', () => {
     setUseTickers({ data: { pages: [{ results: [] }] } })
     renderList({ query: 'zzzz' })
-    expect(screen.getByText(/no matches for "zzzz"/i)).toBeInTheDocument()
+    expect(screen.getByText(/no matches for ['"]zzzz['"]/i)).toBeInTheDocument()
   })
 
   test('renders the rate-limit error state on 429', () => {

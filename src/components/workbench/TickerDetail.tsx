@@ -7,6 +7,8 @@ import { compact, pctSigned, usd, usdSigned } from '@/lib/format'
 import { useTickerDetail, useTickerSnapshot } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePortfolio } from '@/store/portfolio'
+import BackgroundSection from './BackgroundSection'
+import RelatedCompanies from './RelatedCompanies'
 import StatGrid, { type Stat } from './StatGrid'
 
 type TickerDetailProps = {
@@ -166,6 +168,10 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
           </p>
         </section>
       )}
+
+      <BackgroundSection detail={detail} />
+
+      <RelatedCompanies ticker={detail.ticker} />
 
       <div className="mt-8">
         <button

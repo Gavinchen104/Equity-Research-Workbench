@@ -1,6 +1,6 @@
 // Phase 1 — Scaffold smoke test.
 // Proves the app mounts with its providers and that the router resolves the
-// two routes defined in CLAUDE.md §6 without throwing.
+// three routes defined in CLAUDE.md §6 without throwing.
 import { describe, expect, test } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -28,6 +28,11 @@ describe('App shell', () => {
 
   test('mounts the workbench route at /workbench', () => {
     renderAt('/workbench')
+    expect(document.body).toBeInTheDocument()
+  })
+
+  test('mounts the compare route at /compare', () => {
+    renderAt('/compare')
     expect(document.body).toBeInTheDocument()
   })
 
