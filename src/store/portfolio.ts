@@ -18,6 +18,7 @@ type PortfolioState = {
   positions: Position[]
   drawerOpen: boolean
   addFormTicker: string | null
+  compareOpen: boolean
   addPosition: (input: { ticker: string; shares: number; costBasis: number }) => AddResult
   editPosition: (ticker: string, shares: number, costBasis: number) => void
   removePosition: (ticker: string) => void
@@ -26,6 +27,9 @@ type PortfolioState = {
   toggleDrawer: () => void
   requestAddPosition: (ticker: string) => void
   dismissAddForm: () => void
+  openCompare: () => void
+  closeCompare: () => void
+  toggleCompare: () => void
 }
 
 export const usePortfolio = create<PortfolioState>()(
@@ -34,6 +38,7 @@ export const usePortfolio = create<PortfolioState>()(
       positions: [],
       drawerOpen: false,
       addFormTicker: null,
+      compareOpen: false,
 
       addPosition: ({ ticker, shares, costBasis }) => {
         const existing = get().positions.find((p) => p.ticker === ticker)
@@ -73,15 +78,27 @@ export const usePortfolio = create<PortfolioState>()(
         }))
       },
 
-      openDrawer: () => set({ drawerOpen: true }),
+      // Portfolio drawer — mutually exclusive with compare drawer (they both
+      // right-slide and shouldn't stack).
+      openDrawer: () =>
+        set({ drawerOpen: true, compareOpen: false }),
       closeDrawer: () => set({ drawerOpen: false, addFormTicker: null }),
       toggleDrawer: () => {
         if (get().drawerOpen) set({ drawerOpen: false, addFormTicker: null })
-        else set({ drawerOpen: true })
+        else set({ drawerOpen: true, compareOpen: false })
       },
       requestAddPosition: (ticker) =>
-        set({ drawerOpen: true, addFormTicker: ticker }),
+        set({ drawerOpen: true, compareOpen: false, addFormTicker: ticker }),
       dismissAddForm: () => set({ addFormTicker: null }),
+
+      // Compare drawer — mutual exclusion with portfolio.
+      openCompare: () =>
+        set({ compareOpen: true, drawerOpen: false, addFormTicker: null }),
+      closeCompare: () => set({ compareOpen: false }),
+      toggleCompare: () => {
+        if (get().compareOpen) set({ compareOpen: false })
+        else set({ compareOpen: true, drawerOpen: false, addFormTicker: null })
+      },
     }),
     {
       name: 'erw:portfolio',
