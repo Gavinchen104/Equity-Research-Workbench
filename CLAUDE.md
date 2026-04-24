@@ -1,4 +1,4 @@
-# CLAUDE.md — Equity Research Workbench
+# CLAUDE.md — EquityPro
 
 **Non-negotiables:** React + TypeScript. Beyond that, the stack below is deliberate.
 
@@ -138,9 +138,9 @@ This table is the canonical answer. Copy it verbatim into the README.
 | State | Lives in | Why |
 |---|---|---|
 | Search input value | Component `useState` in `SearchBar` | Ephemeral, tied to single component; synced to URL on debounce |
-| Active filters (search query, type filter, selected ticker) | URL query params via `useSearchParams` | Shareable, back-button works, survives navigation |
+| Active filters (search query, type filter, selected ticker, compare basket) | URL query params via `useSearchParams` | Shareable, back-button works, survives navigation |
 | Portfolio holdings (ticker + shares + cost basis) | Zustand store with `persist` middleware → localStorage | Needed across routes, must survive reload, small single-user dataset |
-| Portfolio drawer open/closed | Zustand (separate slice) | Shared across routes, doesn't need URL |
+| Portfolio drawer open/closed, Compare drawer open/closed | Zustand (transient UI slices) | Shared across routes, doesn't need URL; compare basket itself stays in URL, only the drawer's open state is ephemeral |
 | API responses (tickers list, ticker details, snapshots) | TanStack Query cache | Server data, needs caching + background refetch + dedup |
 | UI local state (hover, focus, form drafts) | Component `useState` | Ephemeral, no reason to lift |
 
@@ -221,11 +221,10 @@ Env var: `MASSIVE_API_KEY`. Set in Vercel dashboard. Do NOT commit the key to gi
 
 ## 6. Routes and layout
 
-Three routes:
+Two routes:
 
 - `/` — Landing page
-- `/workbench` — Research workbench (with URL params for state)
-- `/compare` — Side-by-side comparison of up to 4 tickers (URL-driven: `?tickers=AAPL,MSFT,NVDA`)
+- `/workbench` — Research workbench (with URL params for search, selected ticker, and compare basket)
 
 ### Landing page structure
 
@@ -241,8 +240,15 @@ ONE CTA. NOT two. Not three feature cards at the bottom — those got cut.
 Headline must be confident, not hedgy. Not "Equity Research Platform." Current copy: "Research US equities with real-portfolio P&L tracking." CTA: "Launch Workbench →".
 
 `<MarketOverview />` contents (§9 file: `MarketOverview.tsx`):
+- **Session header** — "Market overview" title, session date (e.g. "Fri, Dec 13") + window ("9:30 AM – 4:00 PM ET") on the right, one-line caveat beneath: "Open-to-close moves from the most recent completed US trading session. Values update once per day after market close." Date is computed client-side (ET weekday with weekend skip; holiday skew is a known limitation — swap in polygon's `/v1/marketstatus/upcoming` if it matters).
 - **Major indices** — 4-card strip for SPY (S&P 500), QQQ (Nasdaq), DIA (Dow), IWM (Russell 2000). Each card links to `/workbench?selected=TICKER`.
-- **Sector performance** — 11-row horizontal bar chart for the SPDR sector ETFs (XLK, XLC, XLF, XLV, XLI, XLP, XLU, XLE, XLB, XLRE, XLY). Rows sort by today's % change descending; diverging bars (positive green extending right from center, negative red extending left) scaled to `max(|change|)`.
+- **Sector performance** — 11-row horizontal bar chart for the SPDR sector ETFs (XLK, XLC, XLF, XLV, XLI, XLP, XLU, XLE, XLB, XLRE, XLY). Rows sort by daily change descending; diverging bars (positive green extending right from center, negative red extending left) scaled to `max(|change|)`.
+
+**Daily-cadence data.** Both the price and the "daily change" come from the snapshot's `prevDay` fields, which represent the most recent *completed* trading session:
+- Price shown = `prevDay.c` (session close)
+- Daily change = `(prevDay.c - prevDay.o) / prevDay.o` (session open-to-close move)
+
+Because `prevDay` only advances at market close, the numbers on the landing page are stable for a full trading day and every user sees the same figures regardless of visit time. `useMarketSnapshot` uses `staleTime: 6h` / `gcTime: 12h` to match this cadence (overrides the global 5-min default).
 
 All 15 tickers fetch in ONE batched `/v2/snapshot/…/tickers?tickers=…` call via `useMarketSnapshot`. Falls inside the 5 req/min limit even on page refresh, and the edge function's 30s `s-maxage` cache on snapshot endpoints soaks repeat visits.
 
@@ -282,36 +288,46 @@ Beyond the price/stats grid and description, the detail panel renders two contex
 
 If either endpoint errors or returns nothing, hide the section entirely — do not render "No data available" cards.
 
-### Compare view layout (`/compare?tickers=AAPL,MSFT,NVDA`)
+### Compare drawer (part of the workbench)
+
+Compare lives **inside** `/workbench` — not on a separate route. Users pick tickers while browsing the detail panel and see them side-by-side in a right-slide drawer, so the comparison context is immediately next to the decision (adding to portfolio, switching selection, etc.).
 
 ```
 +-------------------------------------------------------+
-| Header (logo, nav, portfolio)                         |
-+-------------------------------------------------------+
-|                                                       |
-|  Compare                                              |
-|  Add ticker: [____]  · hint: type a symbol and enter  |
-|                                                       |
-|  +----------+----------+----------+----------+      |
-|  |          | AAPL  ✕  | MSFT  ✕  | NVDA  ✕  |      |
-|  | Price    | $180.42  | $410.00  | $750.00  |      |
-|  | Today    | +0.52%   | -0.12%   | +2.45%   |      |
-|  | Mkt Cap  | $2.84T   | $3.05T   | $1.85T   |      |
-|  | Range    | $178-82  | $406-12  | $740-55  |      |
-|  | Sector   | Consumer | Software | Semi     |      |
-|  | Employees| 164,000  | 221,000  | 29,000   |      |
-|  | Listed   | 1980     | 1986     | 1999     |      |
-|  +----------+----------+----------+----------+      |
-+-------------------------------------------------------+
+| Header (logo, search, Compare (n), Portfolio (n))     |
++-------------------+-----------------------------------+
+|                   |                                   |
+| Ticker list       | Ticker detail panel               |
+|                   | ...                               |
+|                   | [Add to portfolio] [Add to compare]
++-------------------+-----------------------------------+
+
+                    +--------------------------------+
+                    | Compare drawer (right slide)   |
+                    | Triggered by header button or  |
+                    | "Add to compare" from detail.  |
+                    | Overlays content, ~760px wide. |
+                    |                                |
+                    | Add ticker: [____]   2 of 4    |
+                    |                                |
+                    | +------+--------+--------+     |
+                    | |      | AAPL ✕ | MSFT ✕ |     |
+                    | | Price| $180   | $410   |     |
+                    | | Today| +0.52% | -0.12% |     |
+                    | | ...  |        |        |     |
+                    | +------+--------+--------+     |
+                    +--------------------------------+
 ```
 
 **Rules:**
 - Max 4 tickers (API budget: 1 snapshot batch + up to 4 detail calls = 5 calls, at the rate-limit ceiling).
-- Tickers live in `?tickers=AAPL,MSFT,NVDA` — URL-driven, shareable, back-button works.
-- Empty state (0 tickers): "Add two or more tickers to start comparing."
-- Single-ticker state: allow it (just renders one column) but hint to add more.
+- Basket lives in `?compare=AAPL,MSFT,NVDA` — separate from `?selected=`; URL-driven, shareable, back-button works.
+- Drawer open/closed is a transient UI slice on the portfolio store (`compareOpen`), mutually exclusive with the portfolio drawer (both right-slide, don't stack).
+- Empty basket in an open drawer: "Your compare basket is empty. Pick up to 4 tickers to see price, market cap, sector, and more side by side."
+- Single-ticker state: allow it (just renders one column) but the hint stays visible.
 - Unknown ticker (404): render the column with "—" across all rows; don't block the others.
-- Rows: Price, Today's change %, Market Cap, Day's Range, Sector, Employees, Listed year. Mono on all values, sans on row labels.
+- Over-capacity attempts (5th add): sonner toast "Max 4 tickers in compare — remove one to add another."
+- Rows: Price, Today's change, Market Cap, Day's Range, Sector, Employees, Listed year. Mono on all values, sans on row labels.
 
 ---
 
@@ -331,7 +347,7 @@ type Position = {
 
 - **Add:** from detail panel. Opens a small inline form in the drawer with shares + cost basis inputs. Validates both > 0. On submit, upserts (if ticker exists, merge the shares using weighted-average cost basis).
 - **Edit:** click a position in the drawer → inline edit shares + cost basis.
-- **Remove:** trash icon with confirmation (sonner toast with "Undo" for 4 seconds).
+- **Remove:** "Remove" button in the position row. Removal is immediate; a plain sonner toast confirms ("Removed {ticker}"). No undo — cut per §14.
 
 ### Calculations
 
@@ -409,8 +425,7 @@ src/
 ├── App.tsx                     # Layout shell, Toaster mount
 ├── routes/
 │   ├── Landing.tsx
-│   ├── Workbench.tsx
-│   └── Compare.tsx
+│   └── Workbench.tsx
 ├── components/
 │   ├── ui/                     # shadcn components (generated)
 │   ├── landing/
@@ -424,13 +439,13 @@ src/
 │   │   ├── StatGrid.tsx
 │   │   ├── BackgroundSection.tsx   # sector, HQ, employees, IPO, website
 │   │   ├── RelatedCompanies.tsx    # pills linking to ?selected=<ticker>
+│   │   ├── CompareDrawer.tsx       # right-slide sheet, URL-driven basket
+│   │   ├── CompareTable.tsx        # side-by-side rows table
+│   │   ├── CompareTickerInput.tsx  # uppercase+dedupe add input
 │   │   ├── PortfolioDrawer.tsx
 │   │   ├── PortfolioRow.tsx
 │   │   ├── PortfolioTotals.tsx
 │   │   └── AddPositionForm.tsx
-│   ├── compare/
-│   │   ├── CompareTable.tsx
-│   │   └── CompareTickerInput.tsx
 │   └── shared/
 │       ├── Header.tsx
 │       ├── SearchBar.tsx
@@ -438,11 +453,12 @@ src/
 │       └── ErrorState.tsx
 ├── lib/
 │   ├── api.ts                  # fetch wrapper, endpoints
+│   ├── compare.ts              # useCompare() — URL-driven basket, max 4
 │   ├── format.ts               # Intl formatters
 │   ├── queries.ts              # TanStack Query hooks
 │   └── utils.ts                # cn(), misc
 ├── store/
-│   └── portfolio.ts            # Zustand store
+│   └── portfolio.ts            # Zustand store (positions + drawer UI slices)
 ├── types/
 │   └── api.ts                  # Massive API response types
 └── styles/
@@ -499,15 +515,15 @@ All tests live under `tests/` at the repo root (flat — no subfolders). Tests i
 
 | Phase | File | What we assert |
 |---|---|---|
-| 1 | `tests/App.test.tsx` | App mounts with providers; all three routes render; sonner Toaster is present |
+| 1 | `tests/App.test.tsx` | App mounts with providers; both routes render; sonner Toaster is present |
 | 2 | `tests/massive.test.ts` | Non-GET → 405; missing env → 500; `/api/massive` prefix strip; client `apikey` dropped; `Authorization: Bearer` set; snapshot cache-control vs. no-store; upstream status propagates |
 | 3 | `tests/api.test.ts`, `tests/format.test.ts` | `massiveFetch` URL shape + error behavior (incl. non-JSON error bodies); `Intl` formatter shapes |
 | 4 | `tests/portfolio.test.ts` | Add / edit / remove; **weighted-average cost basis on re-add**; drawer + add-form UI slices; `persist` writes positions and strips transient state; `positionPnL` + `portfolioPnL` math incl. partial-price edge case |
 | 5 | `tests/Workbench.test.tsx` | `?selected` drives the detail panel; empty state without it; **SearchBar debounces typed input into `?q`** |
 | 6 | `tests/TickerList.test.tsx` | All four states (loading skeleton, empty copy, 429 error + retry, rendered rows); selection click writes `?selected` |
-| 7 | `tests/TickerDetail.test.tsx` | Empty state with no ticker; header + stats grid render with data; Background section renders (sector, HQ, employees); Related companies pills render and clicking one changes `?selected`; "Add to portfolio" primes the store |
+| 7 | `tests/TickerDetail.test.tsx` | Empty state with no ticker; header + stats grid render with data; Background section renders (sector, HQ, employees); Related companies pills render and clicking one changes `?selected`; "Add to portfolio" primes the store; **"Add to compare" puts the ticker in `?compare=` and opens the compare drawer** |
 | 8 | `tests/PortfolioDrawer.test.tsx` | Hidden when closed; empty-portfolio copy; row per holding; total market value math; remove-row removes from the store |
-| 9 | `tests/Compare.test.tsx` | Empty state with no `?tickers`; one column per ticker with price/today/mcap rows; unknown-ticker column renders `—` without blocking others; add-ticker input appends to `?tickers`; per-column ✕ removes from `?tickers` |
+| 9 | `tests/CompareDrawer.test.tsx` | Hidden when `compareOpen` is false; empty-basket copy when open + no `?compare`; column per ticker with price/today/mcap rows; per-column ✕ removes from `?compare`; add-ticker input appends (uppercased); input disabled at `MAX_COMPARE` |
 
 Setup and polyfills live in `tests/setup.ts` — wired in via `vite.config.ts`.
 
@@ -545,7 +561,7 @@ Spec says "we may look at commit history." Commit behavior matters.
 | 7. Ticker detail | 25 min | Detail panel + stats grid + "Add to portfolio" flow |
 | 8. Portfolio drawer | 35 min | Drawer + rows + totals + add/edit/remove + P&L |
 | 9. Landing page | 30 min | Hero + live movers widget + footer |
-| 10. Context + compare | 50 min | Background section + Related companies on detail panel + `/compare` route with URL-driven ticker set |
+| 10. Context + compare | 50 min | Background section + Related companies on detail panel + Compare drawer inside `/workbench` (URL-driven basket via `?compare=`) |
 | 11. Polish pass | 25 min | Empty/loading/error states, sonner toasts, microcopy, spacing pass |
 | 12. Deploy + README | 20 min | Vercel deploy, README with decisions/tradeoffs/cuts |
 | **Total** | **~4h50m** | Past budget — see §15 cut list |
@@ -575,7 +591,8 @@ If you fall behind, cut from the bottom of section 15 first.
 - Multi-portfolio management
 - Import/export CSV
 - Price alerts / notifications
-- **Multi-ticker** *charts* (the `/compare` view is now in scope, but ONLY as a table — no overlay charts)
+- **Multi-ticker** *charts* (the Compare drawer is now in scope, but ONLY as a table — no overlay charts)
+- A standalone `/compare` route — Compare lives inside `/workbench` as a drawer so the decision context (adding to portfolio, switching selection) stays one click away
 - Supplier / customer / supply-chain data (not in Polygon's free tier; don't fake it)
 - Historical performance charts for the whole portfolio
 - Watchlists separate from portfolio
@@ -594,7 +611,7 @@ If you catch yourself building something on this list, stop.
 3. Market overview (indices + sector bars) on landing (replace with static teaser if cut)
 4. Edit-in-place for portfolio positions (keep add + remove only)
 5. Weighted-average cost basis on upsert (replace with "already in portfolio" prevention)
-6. Undo toast on remove
+6. ~~Undo toast on remove~~ — **CUT.** Remove is immediate with a plain confirmation toast.
 7. Market status indicator
 8. Compare-view "Add ticker" autocomplete (plain text input is fine)
 9. Related-companies section on detail (if `/v1/related-companies/` rate-limits persistently, ship detail without it)
