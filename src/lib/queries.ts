@@ -1,8 +1,10 @@
 import {
+  QueryCache,
   QueryClient,
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import type {
   MoversResponse,
   SnapshotResponse,
@@ -12,6 +14,13 @@ import type {
 import { MassiveApiError, massiveFetch } from './api'
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (error instanceof MassiveApiError && error.status === 429) {
+        toast.error('Rate limited — please wait a moment.', { id: 'rate-limit' })
+      }
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 5 * 60 * 1000,
@@ -58,7 +67,19 @@ export function useTickerDetail(ticker: string | undefined) {
   })
 }
 
-export function usePortfolioSnapshot(tickers: string[]) {
+export function useTickerSnapshot(ticker: string | undefined) {
+  return useQuery({
+    queryKey: ['snapshot', 'single', ticker],
+    queryFn: () =>
+      massiveFetch<SnapshotResponse>(
+        '/v2/snapshot/locale/us/markets/stocks/tickers',
+        { tickers: ticker },
+      ),
+    enabled: Boolean(ticker),
+  })
+}
+
+export function usePortfolioSnapshot(tickers: string[], enabled = true) {
   const joined = [...tickers].sort().join(',')
   return useQuery({
     queryKey: ['snapshot', joined],
@@ -67,7 +88,7 @@ export function usePortfolioSnapshot(tickers: string[]) {
         '/v2/snapshot/locale/us/markets/stocks/tickers',
         { tickers: joined },
       ),
-    enabled: tickers.length > 0,
+    enabled: enabled && tickers.length > 0,
   })
 }
 

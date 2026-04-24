@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import Header from '@/components/shared/Header'
+import PortfolioDrawer from '@/components/workbench/PortfolioDrawer'
 import TickerDetail from '@/components/workbench/TickerDetail'
 import TickerList from '@/components/workbench/TickerList'
 
@@ -19,6 +20,7 @@ export default function Workbench() {
           <TickerDetail ticker={selected} />
         </section>
       </div>
+      <PortfolioDrawer />
     </div>
   )
 }
