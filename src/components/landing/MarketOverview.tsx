@@ -36,6 +36,33 @@ function dailyChange(quote: SnapshotQuote | undefined): number | null {
   return (quote.prevDay.c - quote.prevDay.o) / quote.prevDay.o
 }
 
+// The session prevDay refers to is "most recent completed weekday" in ET.
+// Weekend-aware but does not know about market holidays — acceptable for a
+// demo landing page; if this matters in production, read the date from
+// polygon's /v1/marketstatus/upcoming endpoint instead.
+function prevSessionDate(): Date {
+  const todayET = new Date().toLocaleDateString('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  const [m, d, y] = todayET.split('/').map(Number)
+  const cursor = new Date(Date.UTC(y, m - 1, d))
+  cursor.setUTCDate(cursor.getUTCDate() - 1)
+  while (cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1)
+  }
+  return cursor
+}
+
+const sessionDateLabel = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
 export default function MarketOverview() {
   const { data, isLoading, error } = useMarketSnapshot(ALL_TICKERS)
 
@@ -44,14 +71,22 @@ export default function MarketOverview() {
     for (const q of data.tickers) quoteByTicker.set(q.ticker, q)
   }
 
+  const sessionLabel = sessionDateLabel.format(prevSessionDate())
+
   return (
     <section className="mx-auto max-w-4xl px-8 pb-16">
-      <div className="mb-8 flex items-baseline justify-between gap-4">
-        <h2 className="text-2xl font-semibold tracking-tight text-neutral-900">
-          Market overview
-        </h2>
-        <p className="text-xs uppercase tracking-wide text-neutral-500">
-          Last completed session
+      <div className="mb-8">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="text-2xl font-semibold tracking-tight text-neutral-900">
+            Market overview
+          </h2>
+          <p className="font-mono text-xs uppercase tracking-wide text-neutral-500">
+            {sessionLabel} · 9:30 AM – 4:00 PM ET
+          </p>
+        </div>
+        <p className="mt-2 text-sm text-neutral-500">
+          Open-to-close moves from the most recent completed US trading
+          session. Values update once per day after market close.
         </p>
       </div>
 

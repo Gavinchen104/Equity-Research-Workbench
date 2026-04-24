@@ -6,11 +6,15 @@ export default function SearchBar() {
   const [params, setParams] = useSearchParams()
   const urlQuery = params.get('q') ?? ''
   const [local, setLocal] = useState(urlQuery)
+  const [lastSyncedUrl, setLastSyncedUrl] = useState(urlQuery)
 
-  // URL → local: back/forward navigation should move the cursor too
-  useEffect(() => {
+  // URL → local: back/forward navigation should move the cursor too.
+  // React-endorsed "store info from previous renders" pattern — avoids the
+  // setState-in-effect anti-pattern.
+  if (urlQuery !== lastSyncedUrl) {
+    setLastSyncedUrl(urlQuery)
     setLocal(urlQuery)
-  }, [urlQuery])
+  }
 
   // Local → URL: debounce so typing doesn't spam history
   useEffect(() => {

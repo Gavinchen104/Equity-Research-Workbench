@@ -32,7 +32,6 @@ export default function PortfolioRow({
   const [costInput, setCostInput] = useState(position.costBasis.toString())
   const editPosition = usePortfolio((s) => s.editPosition)
   const removePosition = usePortfolio((s) => s.removePosition)
-  const addPosition = usePortfolio((s) => s.addPosition)
 
   const priceKnown = price !== undefined
   const { marketValue, pnl, pnlPct } = priceKnown
@@ -55,21 +54,8 @@ export default function PortfolioRow({
   }
 
   function handleRemove() {
-    const snapshot = { ...position }
     removePosition(position.ticker)
-    toast.success(`Removed ${position.ticker}`, {
-      duration: 4000,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          addPosition({
-            ticker: snapshot.ticker,
-            shares: snapshot.shares,
-            costBasis: snapshot.costBasis,
-          })
-        },
-      },
-    })
+    toast.success(`Removed ${position.ticker}`)
   }
 
   if (isEditing) {
@@ -126,7 +112,7 @@ export default function PortfolioRow({
   }
 
   return (
-    <div className="group relative border-b border-neutral-100 px-6 py-3 transition-colors hover:bg-neutral-50">
+    <div className="border-b border-neutral-100 px-6 py-3 transition-colors hover:bg-neutral-50">
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-sm font-medium text-neutral-900">
           {position.ticker}
@@ -156,36 +142,42 @@ export default function PortfolioRow({
           ) : null}
         </span>
       </div>
-      {priceKnown && todaysChange !== undefined && (
-        <div className="mt-0.5 text-xs text-neutral-500">
-          Today{' '}
-          <span
-            className={cn(
-              'font-mono',
-              pnlColor(todaysChange * position.shares),
-            )}
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="text-xs text-neutral-500">
+          {priceKnown && todaysChange !== undefined ? (
+            <>
+              Today{' '}
+              <span
+                className={cn(
+                  'font-mono',
+                  pnlColor(todaysChange * position.shares),
+                )}
+              >
+                {usdSigned.format(todaysChange * position.shares)}
+              </span>
+            </>
+          ) : null}
+        </span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setIsEditing(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
+            aria-label={`Edit ${position.ticker}`}
           >
-            {usdSigned.format(todaysChange * position.shares)}
-          </span>
+            <Pencil className="h-3 w-3" strokeWidth={1.75} />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={handleRemove}
+            className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-negative-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
+            aria-label={`Remove ${position.ticker}`}
+          >
+            <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+            Remove
+          </button>
         </div>
-      )}
-      <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-        <button
-          type="button"
-          onClick={() => setIsEditing(true)}
-          className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
-          aria-label={`Edit ${position.ticker}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={handleRemove}
-          className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-negative-600"
-          aria-label={`Remove ${position.ticker}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
       </div>
     </div>
   )

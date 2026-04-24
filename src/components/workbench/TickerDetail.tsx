@@ -1,8 +1,9 @@
-import { MousePointerClick, Plus, SearchX } from 'lucide-react'
+import { Check, MousePointerClick, Plus, Scale, SearchX } from 'lucide-react'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MassiveApiError } from '@/lib/api'
+import { useCompare } from '@/lib/compare'
 import { compact, pctSigned, usd, usdSigned } from '@/lib/format'
 import { useTickerDetail, useTickerSnapshot } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,8 @@ type TickerDetailProps = {
 
 export default function TickerDetail({ ticker }: TickerDetailProps) {
   const requestAddPosition = usePortfolio((s) => s.requestAddPosition)
+  const openCompare = usePortfolio((s) => s.openCompare)
+  const compare = useCompare()
   const detailQuery = useTickerDetail(ticker ?? undefined)
   const snapshotQuery = useTickerSnapshot(ticker ?? undefined)
 
@@ -173,7 +176,7 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
 
       <RelatedCompanies ticker={detail.ticker} />
 
-      <div className="mt-8">
+      <div className="mt-8 flex flex-wrap gap-3">
         <button
           type="button"
           onClick={() => requestAddPosition(detail.ticker)}
@@ -182,8 +185,49 @@ export default function TickerDetail({ ticker }: TickerDetailProps) {
           <Plus className="h-4 w-4" strokeWidth={1.75} />
           Add {detail.ticker} to portfolio
         </button>
+        <CompareToggle
+          ticker={detail.ticker}
+          inBasket={compare.has(detail.ticker)}
+          onToggle={() => {
+            compare.toggle(detail.ticker)
+            // Opening the drawer on add gives immediate context; we don't
+            // close it on remove — the user may be pruning the basket.
+            if (!compare.has(detail.ticker)) openCompare()
+          }}
+        />
       </div>
     </article>
+  )
+}
+
+function CompareToggle({
+  ticker,
+  inBasket,
+  onToggle,
+}: {
+  ticker: string
+  inBasket: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={inBasket}
+      className={cn(
+        'inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2',
+        inBasket
+          ? 'border-accent-600 bg-accent-50 text-accent-700 hover:bg-accent-100'
+          : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50',
+      )}
+    >
+      {inBasket ? (
+        <Check className="h-4 w-4" strokeWidth={1.75} />
+      ) : (
+        <Scale className="h-4 w-4" strokeWidth={1.75} />
+      )}
+      {inBasket ? `In compare` : `Add ${ticker} to compare`}
+    </button>
   )
 }
 

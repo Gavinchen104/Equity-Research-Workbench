@@ -208,4 +208,21 @@ describe('TickerDetail', () => {
       addFormTicker: 'AAPL',
     })
   })
+
+  test('"Add to compare" puts the ticker in the basket and opens the compare drawer', () => {
+    setDetail(makeDetail('AAPL'))
+    setSnapshot([quote('AAPL', 180, 2, 1.12)])
+    renderWithRouter(<TickerDetail ticker="AAPL" />)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /add AAPL to compare/i }),
+    )
+
+    // Button copy flips — indicates the ticker is now in the basket
+    expect(
+      screen.getByRole('button', { name: /in compare/i }),
+    ).toBeInTheDocument()
+    // Store drawer flipped open
+    expect(usePortfolio.getState().compareOpen).toBe(true)
+  })
 })
